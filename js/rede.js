@@ -254,9 +254,14 @@ export async function abreSala(codigo, { versao, aoPedido, aoPar }) {
         if (recusa) { sinal.envia({ t: 'recusa', para: m.de, motivo: recusa }); return; }
         par = new Par(m.de);
         par.nome = String(m.nome || 'Jogador').slice(0, 20);
+        par.semRom = !!m.semRom;
         pares.set(m.de, par);
         par.liga(par.pc.createDataChannel('jogo', { ordered: false, maxRetransmits: 0 }),
           par.pc.createDataChannel('ctrl', { ordered: true }));
+        // Vídeo e som da tela do anfitrião (só para quem não tem a ROM; sem
+        // trilha, nada é enviado). Já vai na oferta: não precisa renegociar.
+        par.video = par.pc.addTransceiver('video', { direction: 'sendonly' });
+        par.audio = par.pc.addTransceiver('audio', { direction: 'sendonly' });
         par.aoAbrir = () => aoPar(par);
         await par.pc.setLocalDescription(await par.pc.createOffer());
         await esperaIce(par.pc, 5000);
@@ -274,7 +279,7 @@ export async function abreSala(codigo, { versao, aoPedido, aoPar }) {
 }
 
 // Convidado: pede para entrar até o anfitrião responder.
-export async function entraSala(codigo, { nome, versao }) {
+export async function entraSala(codigo, { nome, versao, semRom }) {
   let par = null, recusa = null, tQuero, tResp, resposta = null;
   const sinal = await Sinal.cria(codigo, async (m) => {
     if (m.t === 'recusa') { recusa = m.motivo; return; }
@@ -282,6 +287,13 @@ export async function entraSala(codigo, { nome, versao }) {
     if (!par) {
       clearInterval(tQuero);
       par = new Par(m.de);
+      par.tela = new MediaStream();
+      par.pc.ontrack = (ev) => {
+        par.tela.addTrack(ev.track);
+        // o mínimo de espera possível antes de mostrar cada quadro
+        try { ev.receiver.jitterBufferTarget = 0; } catch (e) { /* navegador antigo */ }
+        try { ev.receiver.playoutDelayHint = 0; } catch (e) { /* idem */ }
+      };
       par.pc.ondatachannel = (ev) => {
         par[ev.channel.label] = ev.channel;
         if (par.jogo && par.ctrl && !par._ligado) { par._ligado = true; par.liga(par.jogo, par.ctrl); }
@@ -294,7 +306,7 @@ export async function entraSala(codigo, { nome, versao }) {
     }
     if (resposta) sinal.envia({ t: 'resposta', para: m.de, sdp: resposta });
   });
-  const pede = () => sinal.envia({ t: 'quero', nome, versao });
+  const pede = () => sinal.envia({ t: 'quero', nome, versao, semRom: !!semRom });
   pede();
   tQuero = setInterval(pede, 2000);
   try {

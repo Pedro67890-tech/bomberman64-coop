@@ -4,6 +4,7 @@ import * as Rom from './rom.js';
 import { ligaEmulador, srmVazio, SRM } from './emu.js';
 import { Lockstep, QUADRO_MS } from './lockstep.js';
 import { abreSala, entraSala, novoCodigo, normalizaCodigo } from './rede.js';
+import { Controle, pacoteEntrada, lePacoteEntrada } from './controle.js';
 
 const $ = (s) => document.querySelector(s);
 const ms = (q) => Math.round(q * QUADRO_MS) + ' ms';
@@ -189,7 +190,7 @@ function entrouConvidado(par) {
   if (est.comecou || est.jogadores.length >= 4) { par.manda({ t: 'recusa', motivo: 'A sala fechou.' }); par.fecha('recusado'); return; }
   const usadas = new Set(est.jogadores.map((j) => j.porta));
   par.porta = [1, 2, 3].find((p) => !usadas.has(p));
-  est.jogadores.push({ porta: par.porta, nome: par.nome, par });
+  est.jogadores.push({ porta: par.porta, nome: par.nome, par, tela: par.semRom });
   par.aoCtrl = (m) => msgDoConvidado(par, m);
   par.aoFechar = (motivo) => saiuConvidado(par, motivo);
   enviaSala();
@@ -214,7 +215,7 @@ function saiuConvidado(par, motivo) {
   confereProntos();
 }
 function enviaSala() {
-  const lista = est.jogadores.map((j) => ({ porta: j.porta, nome: j.nome }));
+  const lista = est.jogadores.map((j) => ({ porta: j.porta, nome: j.nome, tela: !!j.tela }));
   for (const j of est.jogadores) {
     if (j.par) j.par.manda({ t: 'sala', jogadores: lista, suaPorta: j.porta, modo: $('#modo-atraso').value, atrasos: calculaAtrasos() });
   }
@@ -223,12 +224,14 @@ function enviaSala() {
 // Atraso de cada porta a partir do ping (90% pior) de cada convidado.
 // Regra do lockstep: atraso(i) + atraso(j) >= ida-e-volta(i, j) em quadros;
 // entre dois convidados a ida-e-volta passa pelo anfitrião (soma as duas).
+// Quem vê a tela não roda o jogo: a entrada dele entra pelo anfitrião, com o
+// atraso do anfitrião (só a ida e volta da rede, como no Parsec).
 function calculaAtrasos() {
-  const conv = est.jogadores.filter((j) => j.porta !== 0);
-  if (!conv.length) return { 0: 0 };
+  const conv = est.jogadores.filter((j) => j.porta !== 0 && !j.tela);
+  const at = {};
+  if (!conv.length) { for (const j of est.jogadores) at[j.porta] = 0; return at; }
   const r = (j) => (j.par && (j.par.rttMax || j.par.rtt)) || 150;
   const M = 2;
-  const at = {};
   if ($('#modo-atraso').value === 'anfitriao') {
     at[0] = 1;
     for (const j of conv) at[j.porta] = Math.max(1, Math.ceil(r(j) / QUADRO_MS) - 1 + M);
@@ -238,6 +241,7 @@ function calculaAtrasos() {
     const d = Math.max(1, Math.ceil(pior / 2 / QUADRO_MS) + M);
     for (const j of est.jogadores) at[j.porta] = d;
   }
+  for (const j of est.jogadores) if (j.tela) at[j.porta] = at[0];
   return at;
 }
 $('#modo-atraso').addEventListener('change', () => { mostraSala(); enviaSala(); });
@@ -251,9 +255,11 @@ function mostraSala() {
   ul.innerHTML = '';
   for (const j of est.jogadores.slice().sort((a, b) => a.porta - b.porta)) {
     const li = document.createElement('li');
-    const ping = j.porta === 0 ? 'anfitrião' : (anf && j.par && j.par.rtt != null ? Math.round(j.par.rtt) + ' ms de ida e volta' : '');
+    let ping = j.porta === 0 ? 'anfitrião' : (anf && j.par && j.par.rtt != null ? Math.round(j.par.rtt) + ' ms de ida e volta' : '');
+    if (j.tela) ping = (ping ? ping + ' · ' : '') + 'sem ROM: vê a tela do anfitrião';
     const eu = j.porta === est.porta ? ' (você)' : '';
-    li.innerHTML = `<span><span class="p">P${j.porta + 1}</span>${esc(j.nome)}${eu}</span><span class="fraco">${ping}${at[j.porta] != null ? ' · atraso ' + ms(at[j.porta]) : ''}</span>`;
+    const atr = at[j.porta] != null && !j.tela ? ' · atraso ' + ms(at[j.porta]) : '';
+    li.innerHTML = `<span><span class="p">P${j.porta + 1}</span>${esc(j.nome)}${eu}</span><span class="fraco">${ping}${atr}</span>`;
     ul.appendChild(li);
   }
   $('#cartao-atraso').classList.toggle('escondido', !anf && !est.jogadores.length);
@@ -281,19 +287,20 @@ $('#codigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') entra()
 async function entra() {
   const codigo = normalizaCodigo($('#codigo').value);
   if (codigo.length !== 6) { estado('#estado-entrar', 'O código tem 6 letras/números.', 'ruim'); return; }
-  if (!(await atualizaRom())) { estado('#estado-entrar', 'Escolha a ROM primeiro (passo 1).', 'ruim'); return; }
+  // Sem ROM também entra: vê a tela do anfitrião (o jogo só roda no PC dele).
+  est.semRom = !(await atualizaRom());
   est.papel = 'convidado'; est.codigo = codigo; est.nome = meuNome();
   $('#entrar').disabled = true; $('#criar').disabled = true;
   estado('#estado-entrar', 'Procurando a sala ' + codigo + '…');
   try {
-    await preparaMod();
-    const par = await entraSala(codigo, { nome: est.nome, versao: est.versao.sha256 });
+    if (!est.semRom) await preparaMod();
+    const par = await entraSala(codigo, { nome: est.nome, versao: est.versao.sha256, semRom: est.semRom });
     est.par = par;
     par.aoCtrl = (m) => msgDoAnfitriao(m);
     par.aoArquivo = (ab) => recebePedacoSrm(ab);
     par.aoFechar = (motivo) => caiuAnfitriao(motivo);
     history.replaceState(null, '', '#sala=' + codigo);
-    estado('#estado-entrar', 'Conectado! Esperando a lista da sala…', 'bom');
+    estado('#estado-entrar', est.semRom ? 'Conectado! Sem ROM: você vai ver a tela do anfitrião.' : 'Conectado! Esperando a lista da sala…', 'bom');
   } catch (e) {
     estado('#estado-entrar', e.message, 'ruim');
   } finally {
@@ -307,6 +314,7 @@ function caiuAnfitriao(motivo) {
     return;
   }
   if (est.ls) est.ls.ativo = false;
+  if (est.controle) est.controle.para();
   aviso('<b>A conexão com o anfitrião caiu.</b><br>A partida acabou para você. Para voltar, o anfitrião precisa recomeçar a sala.<br><br><button onclick="location.reload()">Voltar ao início</button>', true);
 }
 
@@ -316,6 +324,10 @@ function msgDoAnfitriao(m) {
     if (!est.comecou) mostraSala();
   } else if (m.t === 'recusa') {
     tela('inicio'); estado('#estado-entrar', m.motivo, 'ruim');
+  } else if (m.t === 'comeca' && m.tela) {
+    est.cfg = m.cfg; est.comecou = true;
+    tela('jogo');
+    assisteTela();
   } else if (m.t === 'comeca') {
     est.cfg = m.cfg;
     est.srmRecebendo = { tam: m.srmTam, sha: m.srmSha, partes: [], recebido: 0 };
@@ -371,6 +383,7 @@ async function comecaAnfitriao() {
   const sha = await Rom.sha256(srm);
   for (const j of est.jogadores) {
     if (!j.par) continue;
+    if (j.tela) { j.par.manda({ t: 'comeca', cfg: est.cfg, tela: true }); est.prontos.add(j.porta); continue; }
     j.par.manda({ t: 'comeca', cfg: est.cfg, srmTam: srm.length, srmSha: sha });
     j.par.mandaArquivo(srm);
   }
@@ -391,6 +404,19 @@ function ligaJogo(srm) {
   if (anf) {
     for (const j of est.jogadores) {
       if (!j.par) continue;
+      if (j.tela) {
+        // A entrada de quem vê a tela entra aqui, como se fosse um controle deste PC.
+        ls.adicionaLocal(j.porta);
+        let ultimoSeq = 0;
+        j.par.aoJogo = (ab) => {
+          if (new Uint8Array(ab, 0, 1)[0] !== 3) return;
+          const { seq, v } = lePacoteEntrada(ab);
+          if (seq <= ultimoSeq) return; // chegou fora de ordem
+          ultimoSeq = seq;
+          ls.entradaExtra(j.porta, v);
+        };
+        continue;
+      }
       const link = { porta: j.porta, envia: (ab) => j.par.mandaJogo(ab) };
       j.par.link = link;
       ls.adicionaLink(link);
@@ -428,7 +454,7 @@ function ligaJogo(srm) {
     entrada: (i, v) => ls.entrada(i, v),
     aoComecar: () => {
       $('#painel-titulo').textContent = 'Esperando todos carregarem…';
-      if (anf) { est.prontos.add(0); confereProntos(); } else est.par.manda({ t: 'pronto' });
+      if (anf) { comecaTransmissao(); est.prontos.add(0); confereProntos(); } else est.par.manda({ t: 'pronto' });
     },
     aoErro: (msg) => {
       aviso('Erro no emulador: ' + esc(msg), true);
@@ -437,6 +463,60 @@ function ligaJogo(srm) {
   });
   setInterval(atualizaPainel, 250);
   if (anf) { ultimaEeprom = srm.subarray(0, SRM.eepromTam).slice(); setInterval(guardaSaveSeMudou, 5000); }
+}
+
+// ---------- transmissão da tela (para quem não tem a ROM) ----------
+function comecaTransmissao() {
+  const telas = est.jogadores.filter((j) => j.tela && j.par);
+  if (!telas.length) return;
+  const emu = est.E.emu;
+  let st;
+  try { st = emu.collectScreenRecordingMediaTracks(emu.canvas, 60); } catch (e) {
+    console.warn('sem som na transmissão', e);
+    st = emu.canvas.captureStream(60);
+  }
+  const v = st && st.getVideoTracks()[0], a = st && st.getAudioTracks()[0];
+  if (!v) { avisoTemp('Não consegui capturar a tela para quem está sem ROM.'); return; }
+  v.contentHint = 'motion';
+  for (const j of telas) {
+    j.par.video.sender.replaceTrack(v).then(() => ajustaVideo(j.par.video.sender));
+    if (a) j.par.audio.sender.replaceTrack(a);
+  }
+}
+async function ajustaVideo(sender) {
+  const p = sender.getParameters();
+  if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+  const h = est.E.emu.canvas.height || 480;
+  p.encodings[0].maxBitrate = 5000000;
+  p.encodings[0].maxFramerate = 60;
+  p.encodings[0].scaleResolutionDownBy = Math.max(1, h / 720);
+  p.degradationPreference = 'maintain-framerate';
+  try { await sender.setParameters(p); } catch (e) { console.warn('parâmetros do vídeo', e); }
+}
+
+// Quem não tem a ROM: mostra o vídeo do anfitrião e manda só o controle.
+function assisteTela() {
+  $('#jogo').classList.add('escondido');
+  const v = $('#video');
+  v.classList.remove('escondido');
+  v.srcObject = est.par.tela;
+  const toca = () => v.play().then(() => aviso(null)).catch(() => {
+    aviso('Clique aqui para ligar a imagem e o som.');
+    $('#aviso').onclick = () => { $('#aviso').onclick = null; toca(); };
+  });
+  toca();
+  $('#painel-titulo').textContent = 'Vendo a tela do anfitrião';
+  $('#linha-atraso').classList.add('escondido');
+  $('#jogo-baixar-eep').classList.add('escondido');
+  let seq = 0, atual = new Uint16Array(9);
+  const manda = () => est.par.mandaJogo(pacoteEntrada(++seq, atual));
+  est.controle = new Controle((e) => { atual = e; manda(); });
+  setInterval(manda, 50); // o canal do jogo não retransmite: repete o estado
+  setInterval(() => {
+    const r = est.par.rtt != null ? Math.round(est.par.rtt) + ' ms de ida e volta' : 'medindo…';
+    const img = v.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : 'esperando a imagem…';
+    $('#painel-jogadores').innerHTML = `Ping: ${r}<br><span class="fraco">Imagem: ${img} · teclado ou controle deste PC</span>`;
+  }, 500);
 }
 
 function confereProntos() {
@@ -534,6 +614,7 @@ function atualizaPainel() {
       if (j && j.par && j.par.rtt != null) info = Math.round(j.par.rtt) + ' ms';
     } else if (p === 0 && est.par && est.par.rtt != null) info = Math.round(est.par.rtt) + ' ms';
     if (est.saiu[p] !== undefined) info = 'saiu';
+    else if (est.jogadores.some((x) => x.porta === p && x.tela)) info = (info ? info + ' · ' : '') + 'vê a tela';
     const at = p === est.porta ? ls.atraso : est.atrasos[p];
     linhas.push(`<span class="p">P${p + 1}</span>${esc(nome)}${p === est.porta ? ' (você)' : ''} <span class="fraco">${info}${at != null ? ' · atraso ' + at : ''}</span>`);
   }
@@ -565,8 +646,8 @@ window.addEventListener('beforeunload', () => { guardaSaveSeMudou(); });
   const tem = await atualizaRom();
   const q = lerParam();
   if (q.get('sala')) $('#codigo').value = normalizaCodigo(q.get('sala'));
-  if (tem && q.get('auto')) {
-    if (q.get('criar')) criaSala(normalizaCodigo(q.get('criar')));
+  if (q.get('auto')) {
+    if (q.get('criar') && tem) criaSala(normalizaCodigo(q.get('criar')));
     else if (q.get('sala')) entra();
   }
 })();

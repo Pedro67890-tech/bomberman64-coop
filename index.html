@@ -55,6 +55,7 @@
   /* tela do jogo */
   #tela-jogo { position: fixed; inset: 0; background: #000; }
   #jogo { position: absolute; inset: 0; }
+  #video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
   #painel {
     position: absolute; top: 8px; left: 8px; z-index: 50; background: rgba(10, 11, 14, .78); border: 1px solid #333;
     border-radius: 8px; padding: 6px 10px; font-size: 13px; line-height: 1.5; max-width: min(92vw, 380px); pointer-events: auto;
@@ -85,6 +86,7 @@
       <button class="secundario escondido" id="esquecer-rom">Trocar</button>
     </div>
     <div class="estado" id="estado-rom">Procurando ROM guardada…</div>
+    <p class="fraco" style="margin-top:8px"><b>Não tem a ROM?</b> Pode pular este passo e entrar na sala mesmo assim: você vê a tela de quem criou a sala, ao vivo, e joga com o seu teclado ou controle (igual ao Parsec, sem instalar nada).</p>
   </section>
 
   <section class="cartao">
@@ -173,6 +175,7 @@
 
 <div id="tela-jogo" class="escondido">
   <div id="jogo"></div>
+  <video id="video" class="escondido" autoplay playsinline></video>
   <div id="painel">
     <div class="linha" style="justify-content:space-between">
       <b id="painel-titulo">Carregando…</b>

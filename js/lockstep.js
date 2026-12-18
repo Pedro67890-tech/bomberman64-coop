@@ -29,6 +29,7 @@ export class Lockstep {
       this.fim[p] = Infinity;          // quadro a partir do qual a porta saiu
     }
     this.local = new Uint16Array(W);
+    this.extras = new Map();           // porta -> entrada mais recente (quem só vê a tela deste PC)
     this.links = [];                   // { porta, envia(ArrayBuffer), ack: Int32Array(4), ultimoEnvio }
     this.esperandoDesde = 0;
     this.esperandoPorta = -1;
@@ -42,6 +43,15 @@ export class Lockstep {
       if (valor) this.local[0] |= (1 << indice); else this.local[0] &= ~(1 << indice);
     } else this.local[1 + indice - 16] = valor;
   }
+
+  // Porta de quem não roda o jogo (vê a tela do anfitrião): a entrada chega
+  // pela rede e este PC a põe na linha do tempo como se fosse local, com o
+  // mesmo atraso do anfitrião. Chamar antes do primeiro quadro.
+  adicionaLocal(p) {
+    this.extras.set(p, new Uint16Array(W));
+    for (let f = 0; f < this.atraso; f++) this.poe(p, f, this.extras.get(p));
+  }
+  entradaExtra(p, vals) { const e = this.extras.get(p); if (e) e.set(vals.subarray(0, W)); }
 
   // ---------- tabela de entradas ----------
   poe(p, f, vals, off = 0) {
@@ -63,7 +73,7 @@ export class Lockstep {
     const f = this.quadro;
     if (agora < this.alvo - TOLERANCIA) return false;
     for (const p of this.portas) {
-      if (p === this.minha) continue;
+      if (p === this.minha || this.extras.has(p)) continue;
       if (!this.temQuadro(p, f)) {
         if (this.esperandoPorta < 0) { this.esperandoPorta = p; this.esperandoDesde = agora; }
         this.enviaSeParado(agora);
@@ -76,6 +86,7 @@ export class Lockstep {
     }
     // A minha entrada para f + D é lida agora (a de f já foi lida antes).
     while (this.contig[this.minha] < f + this.atraso) this.poe(this.minha, this.contig[this.minha] + 1, this.local);
+    for (const [p, e] of this.extras) while (this.contig[p] < f + this.atraso) this.poe(p, this.contig[p] + 1, e);
     this.enviaTodos(agora);
     // Aplica no núcleo a entrada de todo mundo para o quadro f.
     for (const p of this.portas) {
@@ -156,7 +167,7 @@ export class Lockstep {
       const p = dv.getUint8(o), de = dv.getUint32(o + 1), n = dv.getUint16(o + 5); o += 7;
       for (let f = de; f < de + n; f++) {
         for (let k = 0; k < W; k++) { vals[k] = dv.getUint16(o); o += 2; }
-        if (p !== this.minha) this.poe(p, f, vals);
+        if (p !== this.minha && !this.extras.has(p)) this.poe(p, f, vals);
       }
     }
   }

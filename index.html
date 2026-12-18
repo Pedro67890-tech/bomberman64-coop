@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bomberman 64 TSA co-op</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='28' cy='38' r='22' fill='%23222'/%3E%3Ccircle cx='21' cy='31' r='6' fill='%23555'/%3E%3Cpath d='M40 18 L48 8' stroke='%23e8572a' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='50' cy='6' r='5' fill='%23ffcc33'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --fundo: #14161c; --cartao: #1e2129; --borda: #2e323d; --texto: #e9e6df; --fraco: #9a9fab;
+    --laranja: #e8572a; --laranja2: #ff7a45; --verde: #4cc38a; --vermelho: #ef5350; --amarelo: #f5c542;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--fundo); color: var(--texto); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: .01em; }
+  h1 span { color: var(--laranja2); }
+  .sub { color: var(--fraco); margin: 0 0 20px; }
+  .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px; padding: 16px; margin: 0 0 14px; }
+  .cartao h2 { font-size: 1.05rem; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; }
+  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--laranja); color: #fff; font-size: .85rem; font-weight: 700; }
+  .ok .num { background: var(--verde); }
+  p { margin: 6px 0; }
+  .fraco { color: var(--fraco); font-size: .92rem; }
+  button, .botao {
+    font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer;
+    background: var(--laranja); color: #fff; display: inline-block;
+  }
+  button:hover { background: var(--laranja2); }
+  button:disabled { background: #444852; color: #9a9fab; cursor: default; }
+  button.secundario { background: #343946; }
+  button.secundario:hover { background: #3f4555; }
+  input[type=text] {
+    font: inherit; background: #12141a; color: var(--texto); border: 1px solid var(--borda); border-radius: 8px; padding: 9px 12px; width: 100%;
+  }
+  input.codigo { text-transform: uppercase; letter-spacing: .25em; font-weight: 700; font-family: ui-monospace, Consolas, monospace; max-width: 12ch; }
+  .linha { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .linha > input { flex: 1 1 160px; }
+  .estado { margin-top: 8px; font-size: .95rem; }
+  .estado.bom { color: var(--verde); } .estado.ruim { color: var(--vermelho); } .estado.aviso { color: var(--amarelo); }
+  .grande { font-size: 2.2rem; font-weight: 800; letter-spacing: .2em; font-family: ui-monospace, Consolas, monospace; color: var(--laranja2); }
+  ul.jogadores { list-style: none; padding: 0; margin: 8px 0; }
+  ul.jogadores li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #171920; margin-bottom: 6px; }
+  .p { font-weight: 800; color: var(--laranja2); margin-right: 6px; }
+  select { font: inherit; background: #12141a; color: var(--texto); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 10px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  table.teclas { border-collapse: collapse; width: 100%; font-size: .92rem; margin-top: 8px; }
+  table.teclas td { padding: 4px 6px; border-bottom: 1px solid var(--borda); }
+  table.teclas td:first-child { color: var(--fraco); width: 34%; }
+  kbd { background: #2a2e38; border: 1px solid #3a3f4c; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
+  .escondido { display: none !important; }
+  footer { color: var(--fraco); font-size: .82rem; margin-top: 28px; }
+  footer a { color: var(--fraco); }
+
+  /* tela do jogo */
+  #tela-jogo { position: fixed; inset: 0; background: #000; }
+  #jogo { position: absolute; inset: 0; }
+  #painel {
+    position: absolute; top: 8px; left: 8px; z-index: 50; background: rgba(10, 11, 14, .78); border: 1px solid #333;
+    border-radius: 8px; padding: 6px 10px; font-size: 13px; line-height: 1.5; max-width: min(92vw, 380px); pointer-events: auto;
+  }
+  #painel .linha { gap: 6px; }
+  #painel button { padding: 2px 9px; font-size: 13px; border-radius: 6px; }
+  #painel.minimizado #painel-corpo { display: none; }
+  #aviso {
+    position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 60; background: rgba(15, 16, 20, .93);
+    border: 1px solid var(--laranja); border-radius: 12px; padding: 16px 20px; max-width: min(90vw, 460px); text-align: center;
+  }
+  #aviso.ruim { border-color: var(--vermelho); }
+  #esperando { color: var(--amarelo); }
+</style>
+</head>
+<body>
+
+<main id="tela-inicio">
+  <h1>Bomberman 64: <span>The Second Attack</span> co-op</h1>
+  <p class="sub">Até 4 jogadores pela internet, direto no navegador. Não precisa instalar nada.</p>
+
+  <section class="cartao" id="cartao-rom">
+    <h2><span class="num">1</span> Sua ROM</h2>
+    <p class="fraco">Cada um usa a própria ROM americana original do jogo (<b>Bomberman 64 - The Second Attack (USA)</b>, .z64, .n64, .v64 ou .zip). Ela fica guardada só neste navegador, não é enviada para ninguém. É só escolher uma vez.</p>
+    <div class="linha">
+      <label class="botao" for="arquivo-rom" id="botao-rom">Escolher ROM…</label>
+      <input type="file" id="arquivo-rom" class="escondido">
+      <button class="secundario escondido" id="esquecer-rom">Trocar</button>
+    </div>
+    <div class="estado" id="estado-rom">Procurando ROM guardada…</div>
+  </section>
+
+  <section class="cartao">
+    <h2><span class="num">2</span> Seu nome</h2>
+    <input type="text" id="nome" maxlength="16" placeholder="Como os outros vão te ver">
+  </section>
+
+  <section class="cartao">
+    <h2><span class="num">3</span> Jogar</h2>
+    <div class="linha">
+      <button id="criar">Criar sala</button>
+      <span class="fraco">ou entrar com o código:</span>
+      <input type="text" id="codigo" class="codigo" maxlength="6" placeholder="CÓDIGO" autocomplete="off" spellcheck="false">
+      <button id="entrar">Entrar</button>
+    </div>
+    <div class="estado" id="estado-entrar"></div>
+    <p class="fraco" style="margin-top:12px">Quem cria a sala é o <b>anfitrião</b>: o jogo usa o save dele. <button class="secundario" id="sozinho" style="padding:4px 10px;font-size:.85rem">Jogar sozinho</button></p>
+  </section>
+
+  <section class="cartao">
+    <details>
+      <summary>Save do jogo (anfitrião)</summary>
+      <p class="fraco">O progresso fica no navegador de quem cria a sala. Para continuar um save do RMG / Project64, importe o arquivo <b>.eep</b> (no RMG: pasta <i>Save/Game</i>, arquivo <i>BOMBERMAN64U2.eep</i>).</p>
+      <div class="linha">
+        <label class="botao secundario" for="arquivo-eep" style="background:#343946">Importar .eep…</label>
+        <input type="file" id="arquivo-eep" class="escondido" accept=".eep,.srm,.sav">
+        <button class="secundario" id="baixar-eep">Baixar meu save (.eep)</button>
+      </div>
+      <div class="estado" id="estado-save"></div>
+    </details>
+  </section>
+
+  <section class="cartao">
+    <details>
+      <summary>Controles</summary>
+      <table class="teclas">
+        <tr><td>Analógico</td><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></td></tr>
+        <tr><td>A / B</td><td><kbd>X</kbd> / <kbd>Z</kbd></td></tr>
+        <tr><td>Z (gatilho)</td><td><kbd>A</kbd></td></tr>
+        <tr><td>L / R</td><td><kbd>Q</kbd> / <kbd>W</kbd></td></tr>
+        <tr><td>Start</td><td><kbd>Enter</kbd></td></tr>
+        <tr><td>Botões C</td><td><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></td></tr>
+        <tr><td>Direcional</td><td><kbd>T</kbd> <kbd>F</kbd> <kbd>G</kbd> <kbd>H</kbd></td></tr>
+        <tr><td>Controle (Xbox/PS)</td><td>A/✕ = A, X/□ = B, LT/L2 = Z, LB/L1 = L, RB/R1 = R, analógico direito = C</td></tr>
+      </table>
+      <p class="fraco">Para trocar: no jogo, ícone de controle na barra de baixo. No iPad/celular aparece um controle na tela (ou conecte um controle Bluetooth).</p>
+    </details>
+  </section>
+
+  <footer>
+    Feito por fã, sem ligação com a Hudson/Konami/Nintendo. O site não tem a ROM do jogo, só o patch do mod.
+    Emulação: <a href="https://github.com/EmulatorJS/EmulatorJS" target="_blank" rel="noopener">EmulatorJS</a> (GPL-3) com o núcleo
+    <a href="https://github.com/libretro/mupen64plus-libretro-nx" target="_blank" rel="noopener">mupen64plus-next</a> (GPL-2).
+    A conexão entre os jogadores é direta (WebRTC); só o aperto de mão inicial passa, criptografado, por servidores MQTT públicos.
+  </footer>
+</main>
+
+<main id="tela-sala" class="escondido">
+  <h1>Sala <span id="sala-codigo" class="grande"></span></h1>
+  <div class="linha" style="margin-bottom:14px">
+    <button class="secundario" id="copiar-link">Copiar link da sala</button>
+    <span class="fraco" id="copiado"></span>
+  </div>
+  <section class="cartao">
+    <h2>Jogadores</h2>
+    <ul class="jogadores" id="lista"></ul>
+    <p class="fraco" id="dica-sala">Mande o código (ou o link) para os outros. Eles abrem este mesmo site, escolhem a ROM e clicam em Entrar.</p>
+  </section>
+  <section class="cartao" id="cartao-atraso">
+    <h2>Atraso dos controles</h2>
+    <p class="fraco">Com o Japão ⇄ Brasil, a internet leva uns 300 ms para ir e voltar. Esse tempo vira atraso nos botões; dá para dividir igual ou deixar o anfitrião sem atraso.</p>
+    <div class="linha">
+      <select id="modo-atraso">
+        <option value="justo">Justo: o mesmo atraso para todos</option>
+        <option value="anfitriao">Anfitrião sem atraso (os outros com mais)</option>
+      </select>
+    </div>
+    <div class="estado" id="estado-atraso"></div>
+  </section>
+  <div class="linha">
+    <button id="comecar">Começar</button>
+    <button class="secundario" id="sair-sala">Sair</button>
+    <span class="estado" id="estado-sala"></span>
+  </div>
+</main>
+
+<div id="tela-jogo" class="escondido">
+  <div id="jogo"></div>
+  <div id="painel">
+    <div class="linha" style="justify-content:space-between">
+      <b id="painel-titulo">Carregando…</b>
+      <button class="secundario" id="minimizar" title="Esconder">–</button>
+    </div>
+    <div id="painel-corpo">
+      <div id="painel-jogadores"></div>
+      <div class="linha" id="linha-atraso" style="margin-top:4px">
+        <span>Seu atraso: <b id="meu-atraso">–</b></span>
+        <button class="secundario" id="atraso-menos">−</button>
+        <button class="secundario" id="atraso-mais">+</button>
+      </div>
+      <div id="esperando"></div>
+      <div class="linha" style="margin-top:4px">
+        <button class="secundario" id="jogo-baixar-eep">Baixar save</button>
+        <button class="secundario escondido" id="recomecar">Recomeçar sala</button>
+      </div>
+    </div>
+  </div>
+  <div id="aviso" class="escondido"></div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

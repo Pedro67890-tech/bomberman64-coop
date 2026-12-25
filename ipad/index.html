@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Bomberman 64 com os amigos</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Bomberman 64: The Second Attack em até 4 pessoas, no iPad e no PC. Cada um usa a própria ROM.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0c24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bomberman 64">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="arte/icone-192.png">
+<link rel="apple-touch-icon" href="arte/icone-180.png">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<canvas id="tela" width="640" height="480"></canvas>
+<div id="toque" hidden></div>
+<button id="abre" class="abre" aria-label="Abrir o menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<div id="recados" aria-live="polite"></div>
+<div id="espera" hidden></div>
+
+<main id="menu">
+  <header><img src="arte/icone-192.png" alt=""><div><b>Bomberman 64</b><span>The Second Attack, com os amigos</span></div>
+    <button id="fecha" class="x" aria-label="Fechar o menu" hidden>✕</button></header>
+
+  <section id="p-abrindo"><div class="gira"></div><p id="abrindo-txt">Abrindo...</p><div class="barra" id="abrindo-barra" hidden><i></i></div></section>
+
+  <section id="p-erro" hidden><h1 id="erro-tit">Não deu</h1><p id="erro-txt"></p><button class="forte" id="erro-de-novo">Tentar de novo</button></section>
+
+  <section id="p-rom" hidden>
+    <h1>Escolha a sua ROM</h1>
+    <p>Precisa da ROM <b>americana (USA)</b> de Bomberman 64: The Second Attack, a original, sem mod. O mod entra sozinho.</p>
+    <div class="dica" id="dica-inicio" hidden>
+      <b>Antes: coloque na Tela de Início</b>
+      <p>Toque em <svg viewBox="0 0 24 24" class="comp" aria-hidden="true"><path d="M12 3v12M8 6.5 12 3l4 3.5M6 11H5v10h14V11h-1"/></svg> Compartilhar e em <b>Adicionar à Tela de Início</b>. Depois abra por lá e escolha a ROM: assim o jogo fica em tela cheia e o salvo não se perde.</p>
+    </div>
+    <label class="forte arquivo">Escolher a ROM<input type="file" id="arq-rom"></label>
+    <p class="ruim" id="rom-erro" hidden></p>
+    <p class="fraco">O arquivo fica só neste aparelho. Não é enviado para ninguém.</p>
+  </section>
+
+  <section id="p-inicio" hidden>
+    <h1>Bora jogar!</h1>
+    <div class="fila">
+      <button class="forte" id="jogar">Jogar</button>
+      <button id="ir-amigos">Jogar com amigos</button>
+      <button id="ir-ajustes">Ajustes</button>
+    </div>
+    <p class="fraco" id="inicio-controle"></p>
+    <div class="dica" id="dica-inicio2" hidden><b>Fica melhor na Tela de Início</b><p>Compartilhar, depois Adicionar à Tela de Início. Aberto por lá, o jogo usa a tela toda. A ROM é pedida mais uma vez.</p></div>
+  </section>
+
+  <section id="p-amigos" hidden>
+    <div id="a-fora">
+      <h1>Jogar com amigos</h1>
+      <p>iPad e PC na mesma sala, até 4 pessoas.</p>
+      <p class="ruim" id="a-motivo" hidden></p>
+      <label class="linha"><span>Seu nome</span><input id="nome" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Escreva seu nome"></label>
+      <div class="dois">
+        <div class="cartao"><h2>Criar sala</h2><p>Você é o jogador 1 e vale o seu jogo salvo. Depois é só passar o código.</p><button class="forte" id="criar">Criar</button></div>
+        <div class="cartao"><h2>Entrar numa sala</h2><input id="codigo" class="codigo" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="CÓDIGO"><button class="forte" id="entrar">Entrar</button></div>
+      </div>
+      <p class="aviso" id="a-dica" hidden></p>
+    </div>
+    <div id="a-entrando" hidden>
+      <h1>Entrando...</h1><p id="e-sala"></p>
+      <ol class="passos"><li>Procurando a sala</li><li>Ligando os aparelhos</li><li>Pegando a partida<em id="e-porc"></em></li></ol>
+      <p class="aviso" id="e-dica" hidden></p>
+      <button id="cancelar">Cancelar</button>
+    </div>
+    <div id="a-dentro" hidden>
+      <h1>Sala aberta</h1><p id="d-dica"></p>
+      <div class="caixa-codigo"><span id="d-codigo"></span><button id="copiar">Copiar código</button></div>
+      <ul id="d-gente"></ul>
+      <p class="fraco" id="d-atraso"></p>
+      <div class="fila"><button class="forte" id="d-jogar">Jogar</button><button class="perigo" id="d-sair">Sair da sala</button></div>
+    </div>
+    <button class="volta" data-ir="inicio">‹ Voltar</button>
+  </section>
+
+  <section id="p-ajustes" hidden>
+    <h1>Ajustes</h1>
+    <label class="linha"><span>Volume</span><input type="range" id="volume" min="0" max="1" step="0.05"></label>
+    <label class="linha"><span>Botões na tela</span><select id="botoes"><option value="auto">Somem com controle ligado</option><option value="sempre">Sempre</option><option value="nunca">Nunca</option></select></label>
+    <label class="linha"><span>Tamanho dos botões</span><input type="range" id="tamanho" min="0.75" max="1.35" step="0.05"></label>
+    <label class="linha"><span>Força dos botões</span><input type="range" id="forca" min="0.2" max="1" step="0.05"></label>
+    <label class="linha"><span>Imagem</span><select id="imagem"><option value="auto">Automática</option><option value="0">Leve</option><option value="1">Boa</option><option value="2">Melhor</option></select></label>
+    <label class="linha" id="l-pessoas"><span>Pessoas neste aparelho<small>Cada uma com um controle</small></span><select id="pessoas"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+    <div class="linha"><span>Jogo salvo<small>Dá para levar do PC para cá e de volta (arquivo .eep)</small></span><div class="fila"><button id="salvo-sai">Guardar arquivo</button><label class="arquivo">Trazer arquivo<input type="file" id="salvo-entra"></label></div></div>
+    <div class="linha"><span>Reiniciar o jogo<small>Volta para a abertura; o salvo fica</small></span><button id="reiniciar">Reiniciar</button></div>
+    <div class="linha"><span>ROM guardada</span><button id="trocar-rom" class="perigo">Esquecer a ROM</button></div>
+    <p class="fraco"><span id="versao"></span> · <a href="licencas.txt" target="_blank" rel="noopener">Programas livres usados</a></p>
+    <button class="volta" data-ir="inicio">‹ Voltar</button>
+  </section>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
